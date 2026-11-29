@@ -1,29 +1,46 @@
-# Terraform + Docker: Automated Infrastructure Validation
+# Terraform + Docker CI/CD Pipeline
 
-**Selected option:** Option 4, Automated Infrastructure Validation (Nginx + Alpine test client)
+An automated CI/CD pipeline that uses GitHub Actions to build a custom Nginx Docker image, deploy it with Terraform (Docker provider) alongside an Alpine test client, and automatically verify the deployment with an HTTP test.
 
-## Purpose
+Built on the earlier Terraform + Docker assignment (Option 4: Automated Infrastructure Validation).
 
-This project uses Terraform with the Docker provider to deploy a small two-container environment and automatically validate it, a common Infrastructure as Code (IaC) testing pattern.
+## Architecture
 
 Terraform provisions:
 
 - A user-defined Docker network: `validation-net`
-- `web`: an Nginx container serving a custom `index.html` that is bind-mounted from `./html`
+- `web`: an Nginx container running a custom image built from `web/Dockerfile`, with a named volume (`web-logs`) mounted for Nginx logs
 - `test-client`: an Alpine Linux container used to test the web server
 
-`test.sh` runs an HTTP request from `test-client` to `web` using the container name (not an IP address). It checks that the response contains the expected content and returns a nonzero exit code if the test fails.
+`test.sh` sends an HTTP request from `test-client` to `web` by container name (not an IP address), checks the response for the expected content, and exits with a nonzero code if the test fails.
 
-## Files
+## Repository Structure
 
-| File | Description |
+| Path | Description |
 |---|---|
-| `main.tf` | Terraform configuration (network, images, containers, bind mount) |
-| `html/index.html` | Custom page bind-mounted into Nginx |
+| `.github/workflows/deploy.yml` | GitHub Actions CI/CD workflow |
+| `main.tf` | Terraform configuration (network, images, volume, containers) |
+| `web/Dockerfile` | Builds the custom Nginx image |
+| `web/index.html` | Page baked into the image |
 | `test.sh` | Automated HTTP validation script |
 | `.gitignore` | Excludes Terraform state, provider downloads, and plans |
 
-## Prerequisites
+## CI/CD Pipeline
+
+The workflow runs automatically on every push or pull request to `main`, and can also be started manually (`workflow_dispatch`). It runs on a GitHub-hosted `ubuntu-latest` runner, which includes Docker.
+
+1. Check out the repository
+2. Set up Terraform
+3. Build the Docker image from `web/Dockerfile`
+4. `terraform init`, `fmt -check`, `validate`, `plan`
+5. `terraform apply -auto-approve` to deploy the network, volume, and containers
+6. Verify the deployment with `docker ps` and `docker network inspect validation-net`
+7. Run `test.sh` to confirm the web server responds correctly
+8. Run `terraform plan` again to confirm no changes
+
+No secrets or credentials are required for the local Docker deployment.
+
+## Prerequisites (to run locally)
 
 - Terraform
 - Docker (Docker Desktop with WSL integration if on Windows)
@@ -34,7 +51,7 @@ Verify:
     docker version
     docker ps
 
-## Deploy
+## Deploy Locally
 
     terraform init
     terraform fmt
@@ -57,9 +74,7 @@ To confirm the test detects failure:
     ./test.sh; echo "Exit code: $?"    # prints FAIL, nonzero exit code
     docker start web
 
-After deployment, a second `terraform plan` should report no changes:
-
-    terraform plan
+After deployment, a second `terraform plan` should report no changes.
 
 ## Destroy
 
