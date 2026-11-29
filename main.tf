@@ -13,29 +13,38 @@ resource "docker_network" "app_net" {
   name = "validation-net"
 }
 
-resource "docker_image" "nginx" {
-  name         = "nginx:alpine"
-  keep_locally = true
-}
-
 resource "docker_image" "alpine" {
   name         = "alpine:3.20"
   keep_locally = true
 }
 
+resource "docker_image" "web" {
+  name = "validation-web:latest"
+  build {
+    context = "${path.module}/web"
+  }
+  triggers = {
+    dir_sha1 = sha1(join("", [for f in fileset("${path.module}/web", "*") : filesha1("${path.module}/web/${f}")]))
+  }
+  keep_locally = true
+}
+
+resource "docker_volume" "logs" {
+  name = "web-logs"
+}
+
 resource "docker_container" "web" {
   name  = "web"
-  image = docker_image.nginx.image_id
+  image = docker_image.web.image_id
 
   networks_advanced {
     name = docker_network.app_net.name
   }
 
   mounts {
-    type      = "bind"
-    source    = abspath("${path.module}/html")
-    target    = "/usr/share/nginx/html"
-    read_only = true
+    type   = "volume"
+    source = docker_volume.logs.name
+    target = "/var/log/nginx"
   }
 }
 

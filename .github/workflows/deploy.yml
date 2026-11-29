@@ -1,0 +1,51 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Build Docker image
+        run: docker build -t validation-web:latest ./web
+
+      - name: Terraform init
+        run: terraform init
+
+      - name: Terraform fmt check
+        run: terraform fmt -check
+
+      - name: Terraform validate
+        run: terraform validate
+
+      - name: Terraform plan
+        run: terraform plan
+
+      - name: Terraform apply
+        run: terraform apply -auto-approve
+
+      - name: Verify containers are running
+        run: |
+          docker ps
+          docker network inspect validation-net
+
+      - name: Run automated test
+        run: |
+          sleep 3
+          chmod +x test.sh
+          ./test.sh
+
+      - name: Terraform plan (should show no changes)
+        run: terraform plan
